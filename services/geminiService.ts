@@ -76,7 +76,7 @@ export const generateImageEdit = async (
     customApiKey?: string;
     gptApiKey?: string;
     model: string;
-    imageSize?: '1K' | '2K' | '4K';
+    imageSize?: '1K' | '2K' | '4K' | '8K';
     aspectRatio?: string;
   }
 ): Promise<string> => {
@@ -132,7 +132,7 @@ export const generateImageEdit = async (
   const generationConfig: any = {};
   
   // Apply imageConfig for models that support it (Pro or Flash Preview)
-  if (model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview') {
+  if (model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview' || model === 'gemini-nano-banana-3-c') {
     generationConfig.imageConfig = {};
     if (imageSize) {
       generationConfig.imageConfig.imageSize = imageSize;
@@ -195,7 +195,7 @@ export const generatePoseTransfer = async (
     customApiKey?: string;
     gptApiKey?: string;
     model: string;
-    imageSize?: '1K' | '2K' | '4K';
+    imageSize?: '1K' | '2K' | '4K' | '8K';
     aspectRatio?: string;
     transferPose?: boolean;
     transferClothing?: boolean;
@@ -271,7 +271,7 @@ export const generatePoseTransfer = async (
 
   const generationConfig: any = {};
   
-  if (model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview') {
+  if (model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview' || model === 'gemini-nano-banana-3-c') {
     generationConfig.imageConfig = {};
     if (imageSize) {
       generationConfig.imageConfig.imageSize = imageSize;
@@ -370,7 +370,7 @@ export const generateImageWithReference = async (
     customApiKey?: string;
     gptApiKey?: string;
     model: string;
-    imageSize?: '1K' | '2K' | '4K';
+    imageSize?: '1K' | '2K' | '4K' | '8K';
   }
 ): Promise<string> => {
   const { useCustomApi, customBaseUrl, customApiKey, gptApiKey, model, imageSize } = config;
@@ -416,7 +416,7 @@ export const generateImageWithReference = async (
 
   const generationConfig: any = {};
   
-  if ((model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview')) {
+  if ((model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview' || model === 'gemini-nano-banana-3-c')) {
     generationConfig.imageConfig = {
       aspectRatio: '9:16'
     };
@@ -471,7 +471,7 @@ export const generateTextToImage = async (
     customApiKey?: string;
     gptApiKey?: string;
     model: string;
-    imageSize?: '1K' | '2K' | '4K';
+    imageSize?: '1K' | '2K' | '4K' | '8K';
     aspectRatio?: string;
   },
   referenceImage?: { base64: string, mimeType: string } | Array<{ base64: string, mimeType: string }>
@@ -601,7 +601,7 @@ export const generateTryOn = async (
     customApiKey?: string;
     gptApiKey?: string;
     model: string;
-    imageSize?: '1K' | '2K' | '4K';
+    imageSize?: '1K' | '2K' | '4K' | '8K';
     aspectRatio?: string;
   },
   stockingImageBase64?: string,
@@ -660,7 +660,7 @@ export const generateTryOn = async (
     }
   };
   
-  if ((model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview') && imageSize) {
+  if ((model === 'gemini-3-pro-image-preview' || model === 'gemini-3.1-flash-image-preview' || model === 'gemini-nano-banana-2.1-preview' || model === 'gemini-nano-banana-3-c') && imageSize) {
     generationConfig.imageConfig.imageSize = imageSize;
   }
 

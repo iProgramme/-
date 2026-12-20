@@ -115,9 +115,37 @@ const buildTryOnPrompt = (options: {
   stockingPreset?: { id: string; label: string; prompt: string };
   removeShoes?: boolean;
   useDefaultPose?: boolean;
+  fullSwap?: boolean;
   variationIndex?: number;
 }): string => {
-  const { mode, clothingPrompt, hasStockingImage, stockingPreset, removeShoes = true, useDefaultPose = true, variationIndex = 1 } = options;
+  const { mode, clothingPrompt, hasStockingImage, stockingPreset, removeShoes = true, useDefaultPose = true, fullSwap = false, variationIndex = 1 } = options;
+
+  if (mode === 'image' && fullSwap) {
+    const poseAndHairSection = useDefaultPose
+      ? `5. CRITICAL: Change the model's pose to be different from the original image. Make it a natural, stylish standing pose.
+6. CRITICAL REQUIREMENT: The model MUST be holding a smartphone in their hand, raised up to cover their face, simulating a "mirror selfie". The face must be obscured by the phone or the phone-holding hand.
+7. HAIR MODIFICATION: Change the model's hairstyle to simple, straight long hair (or natural loose long hair), while naturally incorporating any hat, headband, or hair accessories if shown in Input 1.
+8. Maintain the general vibe and background aesthetic of the original scene if possible, or place them in a clean, compatible fashion setting.
+9. Ensure ultra-high fidelity for every garment, accessory, sock/stocking, and shoe detail, texture, color, and natural fit.
+9:16`
+      : `5. CRITICAL POSE & IDENTITY PRESERVATION (严禁改变姿势): STRICTLY keep the model's EXACT original pose, body posture, arm/hand positions, leg/foot positions, head angle, facial features/identity, and hairstyle from Input 2 completely unchanged. Do NOT change the pose, do NOT add a smartphone or mirror selfie pose unless already present in Input 2, and do NOT alter the hairstyle (only naturally add hats/headbands/hair accessories if present in Input 1).
+6. STRICTLY maintain the exact original background, lighting, camera angle, and scene environment from Input 2.
+7. Ensure ultra-high fidelity for every garment, accessory, sock/stocking, and shoe detail, texture, color, and natural fit to the model's original posture.`;
+
+    return `You are an expert AI fashion stylist and virtual try-on editor.
+
+Input 1: A reference image containing a complete outfit / set of wearable items (clothing, accessories, socks/stockings, shoes, etc.).
+Input 2: An image of a model in a scene.
+
+Task (FULL OUTFIT SWAP / 一键全换):
+1. Generate a photorealistic image of the model from Input 2 wearing EVERY wearable item shown in Input 1.
+2. COMPLETE REPLACEMENT: Transfer and wear ALL clothing (tops, bottoms, dresses, skirts, outerwear), ALL accessories (jewelry, necklaces, earrings, bracelets, rings, belts, scarves, hats, headbands, hairpins, glasses, watches, bags/purses, etc.), ALL socks/stockings/tights, and ALL shoes/footwear visible in Input 1 onto the model. Completely remove and replace the model's original outfit, original accessories, original socks/stockings, and original shoes from Input 2.
+3. STRICT FOOTWEAR RULE (鞋子判断规则): Carefully inspect Input 1 for any shoes/footwear (heels, boots, sneakers, flats, sandals, slippers, etc.).
+   - IF Input 1 CONTAINS shoes/footwear: The model MUST wear those exact matching shoes from Input 1.
+   - IF Input 1 DOES NOT CONTAIN any shoes/footwear: The model MUST NOT wear any shoes or heels at all. Remove any original shoes from Input 2 and render the model barefoot (or wearing ONLY the socks/stockings from Input 1 without any shoes). Ensure the feet are placed naturally on the ground.
+4. STRICT SOCKS/STOCKINGS RULE (袜子/丝袜规则): If Input 1 contains socks, stockings, tights, or hosiery, transfer and wear them accurately on the model's legs/feet. If Input 1 does NOT contain any socks/stockings, leave the legs/feet bare (do NOT keep original socks/stockings from Input 2).
+${poseAndHairSection}`;
+  }
 
   if (!useDefaultPose) {
     let keepPoseFootwear = '';
@@ -449,11 +477,12 @@ const App: React.FC = () => {
   const [tryOnPromptCount, setTryOnPromptCount] = useState<number>(4);
   const [tryOnRemoveShoes, setTryOnRemoveShoes] = useState<boolean>(true);
   const [tryOnUseDefaultPose, setTryOnUseDefaultPose] = useState<boolean>(true);
+  const [tryOnFullSwap, setTryOnFullSwap] = useState<boolean>(false);
   const [tryOnStockingImages, setTryOnStockingImages] = useState<UploadedImage[]>([]);
   const [tryOnStockingSource, setTryOnStockingSource] = useState<'upload' | 'preset'>('upload');
   const [selectedPresetStockings, setSelectedPresetStockings] = useState<string[]>([]);
   const [tryOnStockingMatchStrategy, setTryOnStockingMatchStrategy] = useState<'random' | 'force'>('random');
-  const [tryOnResults, setTryOnResults] = useState<{sourceIndex: number, clothingMode?: 'image' | 'prompt', clothingPrompt?: string, removeShoes?: boolean, useDefaultPose?: boolean, result: GenerationResult, stockingIndex?: number, stockingPreset?: string}[]>([]);
+  const [tryOnResults, setTryOnResults] = useState<{sourceIndex: number, clothingMode?: 'image' | 'prompt', clothingPrompt?: string, removeShoes?: boolean, useDefaultPose?: boolean, fullSwap?: boolean, result: GenerationResult, stockingIndex?: number, stockingPreset?: string}[]>([]);
 
   // Element / Pose Transfer State
   const [poseTransferBaseImages, setPoseTransferBaseImages] = useState<UploadedImage[]>([]);
@@ -559,20 +588,25 @@ const App: React.FC = () => {
   // 'gemini-2.5-flash-image' = Nano Banana 1
   // 'gemini-3-pro-image-preview' = Nano Banana Pro
   // 'gemini-3.1-flash-image-preview' = Nano Banana 2
+  // 'gemini-nano-banana-2.1-preview' = Nano Banana 2.1
+  // 'gemini-nano-banana-3-c' = Nano Banana 3 C (支持 8K)
   const [selectedModel, setSelectedModel] = useState<string>(() => {
     const saved = localStorage.getItem('selectedModel');
     if (saved && saved !== 'gpt-image-2') return saved;
-    return 'gemini-3.1-flash-image-preview';
+    return 'gemini-nano-banana-2.1-preview';
   });
-  const [selectedResolution, setSelectedResolution] = useState<'1K' | '2K' | '4K'>('2K');
+  const [selectedResolution, setSelectedResolution] = useState<'1K' | '2K' | '4K' | '8K'>('4K');
 
   useEffect(() => {
     if (selectedModel === 'gpt-image-2') {
-      setSelectedModel('gemini-3.1-flash-image-preview');
+      setSelectedModel('gemini-nano-banana-2.1-preview');
     } else {
       localStorage.setItem('selectedModel', selectedModel);
     }
-  }, [selectedModel]);
+    if (selectedModel !== 'gemini-nano-banana-3-c' && selectedResolution === '8K') {
+      setSelectedResolution('4K');
+    }
+  }, [selectedModel, selectedResolution]);
 
   const [balanceCheck, setBalanceCheck] = useState<{
     isLoading: boolean;
@@ -1924,29 +1958,31 @@ const App: React.FC = () => {
         let stockingIndex: number | undefined = undefined;
         let stockingPreset: string | undefined = undefined;
 
-        if (tryOnStockingSource === 'upload') {
-          if (tryOnStockingImages.length > 0) {
-            if (tryOnStockingMatchStrategy === 'force') {
-              const idx = Math.floor(Math.random() * tryOnStockingImages.length);
-              stockingIndex = idx;
-            } else {
-              const pool = [-1, ...Array.from({ length: tryOnStockingImages.length }, (_, i) => i)];
-              const selected = pool[Math.floor(Math.random() * pool.length)];
-              if (selected !== -1) {
-                stockingIndex = selected;
+        if (!tryOnFullSwap) {
+          if (tryOnStockingSource === 'upload') {
+            if (tryOnStockingImages.length > 0) {
+              if (tryOnStockingMatchStrategy === 'force') {
+                const idx = Math.floor(Math.random() * tryOnStockingImages.length);
+                stockingIndex = idx;
+              } else {
+                const pool = [-1, ...Array.from({ length: tryOnStockingImages.length }, (_, i) => i)];
+                const selected = pool[Math.floor(Math.random() * pool.length)];
+                if (selected !== -1) {
+                  stockingIndex = selected;
+                }
               }
             }
-          }
-        } else {
-          if (selectedPresetStockings.length > 0) {
-            if (tryOnStockingMatchStrategy === 'force') {
-              const idx = Math.floor(Math.random() * selectedPresetStockings.length);
-              stockingPreset = selectedPresetStockings[idx];
-            } else {
-              const pool = [null, ...selectedPresetStockings];
-              const selected = pool[Math.floor(Math.random() * pool.length)];
-              if (selected !== null) {
-                stockingPreset = selected;
+          } else {
+            if (selectedPresetStockings.length > 0) {
+              if (tryOnStockingMatchStrategy === 'force') {
+                const idx = Math.floor(Math.random() * selectedPresetStockings.length);
+                stockingPreset = selectedPresetStockings[idx];
+              } else {
+                const pool = [null, ...selectedPresetStockings];
+                const selected = pool[Math.floor(Math.random() * pool.length)];
+                if (selected !== null) {
+                  stockingPreset = selected;
+                }
               }
             }
           }
@@ -1957,6 +1993,7 @@ const App: React.FC = () => {
           clothingMode: 'image' as const,
           removeShoes: tryOnRemoveShoes,
           useDefaultPose: tryOnUseDefaultPose,
+          fullSwap: tryOnFullSwap,
           stockingIndex: stockingIndex,
           stockingPreset: stockingPreset,
           result: {
@@ -1985,8 +2022,9 @@ const App: React.FC = () => {
               while (retryCount <= maxRetries && !success) {
                 try {
                   const clothingImg = tryOnClothingImages[item.sourceIndex];
-                  const stockingImg = item.stockingIndex !== undefined ? tryOnStockingImages[item.stockingIndex] : undefined;
-                  const activePreset = item.stockingPreset ? STOCKING_PRESETS.find(p => p.id === item.stockingPreset) : undefined;
+                  const isFullSwap = item.fullSwap !== undefined ? item.fullSwap : tryOnFullSwap;
+                  const stockingImg = !isFullSwap && item.stockingIndex !== undefined ? tryOnStockingImages[item.stockingIndex] : undefined;
+                  const activePreset = !isFullSwap && item.stockingPreset ? STOCKING_PRESETS.find(p => p.id === item.stockingPreset) : undefined;
                   const useDefaultPose = item.useDefaultPose !== undefined ? item.useDefaultPose : tryOnUseDefaultPose;
                   
                   const prompt = buildTryOnPrompt({
@@ -1994,7 +2032,8 @@ const App: React.FC = () => {
                     hasStockingImage: !!stockingImg,
                     stockingPreset: activePreset,
                     removeShoes: item.removeShoes !== undefined ? item.removeShoes : tryOnRemoveShoes,
-                    useDefaultPose
+                    useDefaultPose,
+                    fullSwap: isFullSwap
                   });
 
                   const imageUrl = await generateTryOn(
@@ -2228,6 +2267,7 @@ const App: React.FC = () => {
     if (!tryOnModelImage) return;
     const currentResultItem = tryOnResults.find(r => r.sourceIndex === index);
     const isPromptMode = currentResultItem?.clothingMode === 'prompt';
+    const isFullSwap = !isPromptMode && (currentResultItem?.fullSwap !== undefined ? currentResultItem.fullSwap : tryOnFullSwap);
 
     let clothingImg: UploadedImage | null = null;
     if (!isPromptMode) {
@@ -2238,29 +2278,31 @@ const App: React.FC = () => {
     let stockingIndex: number | undefined = undefined;
     let stockingPreset: string | undefined = undefined;
 
-    if (tryOnStockingSource === 'upload') {
-      if (tryOnStockingImages.length > 0) {
-        if (tryOnStockingMatchStrategy === 'force') {
-          const idx = Math.floor(Math.random() * tryOnStockingImages.length);
-          stockingIndex = idx;
-        } else {
-          const pool = [-1, ...Array.from({ length: tryOnStockingImages.length }, (_, i) => i)];
-          const selected = pool[Math.floor(Math.random() * pool.length)];
-          if (selected !== -1) {
-            stockingIndex = selected;
+    if (!isFullSwap) {
+      if (tryOnStockingSource === 'upload') {
+        if (tryOnStockingImages.length > 0) {
+          if (tryOnStockingMatchStrategy === 'force') {
+            const idx = Math.floor(Math.random() * tryOnStockingImages.length);
+            stockingIndex = idx;
+          } else {
+            const pool = [-1, ...Array.from({ length: tryOnStockingImages.length }, (_, i) => i)];
+            const selected = pool[Math.floor(Math.random() * pool.length)];
+            if (selected !== -1) {
+              stockingIndex = selected;
+            }
           }
         }
-      }
-    } else {
-      if (selectedPresetStockings.length > 0) {
-        if (tryOnStockingMatchStrategy === 'force') {
-          const idx = Math.floor(Math.random() * selectedPresetStockings.length);
-          stockingPreset = selectedPresetStockings[idx];
-        } else {
-          const pool = [null, ...selectedPresetStockings];
-          const selected = pool[Math.floor(Math.random() * pool.length)];
-          if (selected !== null) {
-            stockingPreset = selected;
+      } else {
+        if (selectedPresetStockings.length > 0) {
+          if (tryOnStockingMatchStrategy === 'force') {
+            const idx = Math.floor(Math.random() * selectedPresetStockings.length);
+            stockingPreset = selectedPresetStockings[idx];
+          } else {
+            const pool = [null, ...selectedPresetStockings];
+            const selected = pool[Math.floor(Math.random() * pool.length)];
+            if (selected !== null) {
+              stockingPreset = selected;
+            }
           }
         }
       }
@@ -2268,13 +2310,13 @@ const App: React.FC = () => {
 
     setTryOnResults(prev => prev.map(r => 
       r.sourceIndex === index 
-        ? { ...r, stockingIndex: stockingIndex, stockingPreset: stockingPreset, result: { ...r.result, status: 'loading', error: undefined } }
+        ? { ...r, stockingIndex: stockingIndex, stockingPreset: stockingPreset, fullSwap: isFullSwap, result: { ...r.result, status: 'loading', error: undefined } }
         : r
     ));
 
     try {
-      const stockingImg = stockingIndex !== undefined ? tryOnStockingImages[stockingIndex] : undefined;
-      const activePreset = stockingPreset ? STOCKING_PRESETS.find(p => p.id === stockingPreset) : undefined;
+      const stockingImg = !isFullSwap && stockingIndex !== undefined ? tryOnStockingImages[stockingIndex] : undefined;
+      const activePreset = !isFullSwap && stockingPreset ? STOCKING_PRESETS.find(p => p.id === stockingPreset) : undefined;
       const removeShoes = currentResultItem?.removeShoes !== undefined ? currentResultItem.removeShoes : tryOnRemoveShoes;
       const useDefaultPose = currentResultItem?.useDefaultPose !== undefined ? currentResultItem.useDefaultPose : tryOnUseDefaultPose;
 
@@ -2303,7 +2345,8 @@ const App: React.FC = () => {
             hasStockingImage: !!stockingImg,
             stockingPreset: activePreset,
             removeShoes,
-            useDefaultPose
+            useDefaultPose,
+            fullSwap: isFullSwap
           });
 
       const imageUrl = await generateTryOn(
@@ -3209,6 +3252,7 @@ const App: React.FC = () => {
                             <option value="gemini-3-pro-image-preview">Nano Banana Pro (高清/Pro)</option>
                             <option value="gemini-3.1-flash-image-preview">Nano Banana 2 (Flash Preview)</option>
                             <option value="gemini-nano-banana-2.1-preview">Nano Banana 2.1 (Preview)</option>
+                            <option value="gemini-nano-banana-3-c">Nano Banana 3 C (支持 8K)</option>
                             {/* <option value="gpt-image-2">GPT Image 2 (专用)</option> (暂时隐藏) */}
                         </select>
                         <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-500">
@@ -3217,7 +3261,7 @@ const App: React.FC = () => {
                     </div>
                 </div>
                 
-                {(selectedModel === 'gemini-3-pro-image-preview' || selectedModel === 'gemini-3.1-flash-image-preview' || selectedModel === 'gemini-nano-banana-2.1-preview') && (
+                {(selectedModel === 'gemini-3-pro-image-preview' || selectedModel === 'gemini-3.1-flash-image-preview' || selectedModel === 'gemini-nano-banana-2.1-preview' || selectedModel === 'gemini-nano-banana-3-c') && (
                     <div className="flex items-center gap-2 animate-in fade-in slide-in-from-left-2">
                         <div className="w-px h-6 bg-slate-200 mx-1 hidden sm:block"></div>
                         <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
@@ -3225,7 +3269,7 @@ const App: React.FC = () => {
                             分辨率:
                         </span>
                         <div className="flex bg-slate-100 p-1 rounded-lg">
-                            {(['1K', '2K', '4K'] as const).map((res) => (
+                            {(selectedModel === 'gemini-nano-banana-3-c' ? (['1K', '2K', '4K', '8K'] as const) : (['1K', '2K', '4K'] as const)).map((res) => (
                                 <button
                                     key={res}
                                     onClick={() => setSelectedResolution(res)}
@@ -3972,16 +4016,49 @@ const App: React.FC = () => {
                                     </div>
 
                                     {tryOnClothingMode === 'image' ? (
-                                        <BatchImageUploader 
-                                            currentImages={tryOnClothingImages}
-                                            onImagesSelected={(imgs) => {
-                                                setTryOnClothingImages(imgs);
-                                                if (imgs.length === 0) setTryOnResults([]);
-                                            }}
-                                            maxImages={50}
-                                            title="上传衣服图 (批量)"
-                                            subtitle="支持多选，建议使用平铺图"
-                                        />
+                                        <div className="space-y-4">
+                                            <BatchImageUploader 
+                                                currentImages={tryOnClothingImages}
+                                                onImagesSelected={(imgs) => {
+                                                    setTryOnClothingImages(imgs);
+                                                    if (imgs.length === 0) setTryOnResults([]);
+                                                }}
+                                                maxImages={50}
+                                                title="上传衣服图 (批量)"
+                                                subtitle="支持多选，建议使用平铺图"
+                                            />
+
+                                            {/* 一键全换选项 */}
+                                            <label className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition-all ${
+                                                tryOnFullSwap
+                                                    ? 'bg-orange-50/40 border-orange-400 ring-1 ring-orange-200 shadow-xs'
+                                                    : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
+                                            }`}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={tryOnFullSwap}
+                                                    onChange={(e) => setTryOnFullSwap(e.target.checked)}
+                                                    className="w-4 h-4 mt-0.5 rounded text-orange-600 focus:ring-orange-500 cursor-pointer accent-orange-600 shrink-0"
+                                                />
+                                                <div className="flex flex-col min-w-0">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="text-sm font-bold text-slate-800">
+                                                            一键全换（服装 + 配饰 + 鞋子 + 袜子）
+                                                        </span>
+                                                        {tryOnFullSwap ? (
+                                                            <span className="text-[11px] bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full font-semibold">已启用一键全换</span>
+                                                        ) : (
+                                                            <span className="text-[11px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full font-medium">仅换服装</span>
+                                                        )}
+                                                    </div>
+                                                    <span className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                                                        {tryOnFullSwap
+                                                            ? "【已勾选】将第二步「上传衣服图」里的所有服装、配饰、鞋子、袜子/丝袜等全部换到模特身上；若衣服图中未出现鞋子，则自动去除鞋子（赤足/仅穿袜）。勾选后将自动接管步骤 3、4。"
+                                                            : "【未勾选】按原有模式运行：替换服装，并根据下方步骤 3、4 的丝袜与鞋袜选项进行搭配。"}
+                                                    </span>
+                                                </div>
+                                            </label>
+                                        </div>
                                     ) : (
                                         <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
                                             <div>
@@ -4034,11 +4111,20 @@ const App: React.FC = () => {
                             )}
 
                             {tryOnModelImage && (
-                                <div className="animate-in fade-in slide-in-from-bottom-4 bg-slate-50/50 p-6 rounded-2xl border border-slate-200/80 space-y-6 text-left">
-                                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                                        <span className="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">3</span>
-                                        丝袜搭配设置 (可选)
-                                    </h3>
+                                <div className={`animate-in fade-in slide-in-from-bottom-4 bg-slate-50/50 p-6 rounded-2xl border border-slate-200/80 space-y-6 text-left transition-opacity ${
+                                    tryOnClothingMode === 'image' && tryOnFullSwap ? 'opacity-55 pointer-events-none select-none' : ''
+                                }`}>
+                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                        <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                            <span className="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">3</span>
+                                            丝袜搭配设置 (可选)
+                                        </h3>
+                                        {tryOnClothingMode === 'image' && tryOnFullSwap && (
+                                            <span className="text-xs font-medium bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full">
+                                                已由「一键全换」接管（自动跟随衣服图）
+                                            </span>
+                                        )}
+                                    </div>
 
                                     {/* Tab toggle for Source */}
                                     <div>
@@ -4219,11 +4305,20 @@ const App: React.FC = () => {
 
                             {/* Step 4: Footwear & Shoes Option */}
                             {tryOnModelImage && (
-                                <div className="animate-in fade-in slide-in-from-bottom-4 bg-slate-50/50 p-6 rounded-2xl border border-slate-200/80 space-y-4 text-left">
-                                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                                        <span className="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">4</span>
-                                        鞋袜搭配选项
-                                    </h3>
+                                <div className={`animate-in fade-in slide-in-from-bottom-4 bg-slate-50/50 p-6 rounded-2xl border border-slate-200/80 space-y-4 text-left transition-opacity ${
+                                    tryOnClothingMode === 'image' && tryOnFullSwap ? 'opacity-55 pointer-events-none select-none' : ''
+                                }`}>
+                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                        <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                            <span className="bg-slate-800 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs">4</span>
+                                            鞋袜搭配选项
+                                        </h3>
+                                        {tryOnClothingMode === 'image' && tryOnFullSwap && (
+                                            <span className="text-xs font-medium bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full">
+                                                已由「一键全换」接管（有鞋穿鞋，无鞋不要鞋）
+                                            </span>
+                                        )}
+                                    </div>
 
                                     <div className="space-y-3">
                                         <label className={`flex items-start gap-3.5 p-4 rounded-xl border cursor-pointer transition-all ${
@@ -4351,8 +4446,11 @@ const App: React.FC = () => {
                                     return (
                                         <div key={idx} className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm flex flex-col">
                                             <div className="p-3 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-                                                <span className="font-medium text-slate-600 text-sm">
+                                                <span className="font-medium text-slate-600 text-sm flex items-center gap-1.5">
                                                     {item.clothingMode === 'prompt' ? `提示词换装 #${idx + 1}` : `衣服 #${idx + 1}`}
+                                                    {item.fullSwap && (
+                                                        <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded font-semibold">全换</span>
+                                                    )}
                                                 </span>
                                                 <div className="flex items-center gap-3">
                                                     <button 
